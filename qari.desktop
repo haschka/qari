@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=qari
+GenericName=PDF Reader
+Comment=Read, search, annotate, fill in and present PDF documents
+Exec=qari %F
+Icon=qari
+Terminal=false
+Categories=Office;Viewer;
+MimeType=application/pdf;
+Keywords=pdf;reader;annotate;form;slides;pen;

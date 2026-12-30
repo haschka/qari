@@ -1,0 +1,74 @@
+.TH QARI 1 "December 2026" "qari 0.1"
+.SH NAME
+qari \- a reader for PDF, on X11
+.SH SYNOPSIS
+.B qari
+[\fIoptions\fR] [\fIfile.pdf\fR ...]
+.SH DESCRIPTION
+Reads, searches and presents PDF documents, fills in their forms, and writes on them with a pen, whose line is as wide as it is pressed. Without a file it lists what was read before.
+.PP
+TAB opens a pane with the table of contents, mini pages, marks and search results. C\-s searches. F5 shows slides. F1 lists all commands with their keys.
+.PP
+Nothing is written before C\-x C\-s; marks become annotations that other readers show.
+.SH OPTIONS
+.TP
+.B \-p, \-\-page \fIN
+Begin at a page, by its number or name.
+.TP
+.B \-s, \-\-search \fIwords
+Begin where they are found.
+.TP
+.B \-P, \-\-present
+Begin with the slides.
+.TP
+.B \-f, \-\-fullscreen
+Begin on the whole screen.
+.TP
+.B \-e, \-\-eval \fIcommand
+Run a command as M\-x does; may be repeated. What follows its name is typed at its prompt.
+.TP
+.B \-b, \-\-batch
+No window: run the commands and leave.
+.TP
+.B \-\-shot \fIfile.png
+A picture of the window; implies \-\-batch. See also \-\-size \fIW\fBx\fIH\fR and \-\-dpi \fIN\fR.
+.TP
+.B \-\-selftest, \-\-version, \-\-help
+
+.SH FILES
+.TP
+.I ~/.config/qari/recent
+The last 40 documents and where their reading stopped.
+.SH X RESOURCES
+.TP
+.B qari.fit
+width or page.
+.TP
+.B qari.black
+true: black paper.
+.TP
+.B qari.pane
+contents or pages: open the pane at the start.
+.TP
+.B qari.tools
+false: no buttons.
+.TP
+.B qari.talk
+Minutes of a talk.
+.TP
+.B qari.author
+A name to write with the marks. None is written otherwise.
+.TP
+.BR qari.print ", " qari.browser ", " qari.files
+What prints (lp), what opens links (xdg\-open), and what C\-x C\-j shows the folder with (xfiles).
+.TP
+.B qari.recent
+Another file for the list of documents.
+.TP
+.B Xft.dpi
+The resolution of the screen.
+.SH SEE ALSO
+.BR qalam (1),
+.BR veda (1),
+.BR xfiles (1),
+.BR pdftotext (1)

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE pkgmetadata SYSTEM "https://www.gentoo.org/dtd/metadata.dtd">
+<pkgmetadata>
+	<maintainer type="person">
+		<email>haschka@users.noreply.github.com</email>
+		<name>haschka</name>
+	</maintainer>
+	<upstream>
+		<remote-id type="github">haschka/qari</remote-id>
+		<bugs-to>https://github.com/haschka/qari/issues</bugs-to>
+	</upstream>
+	<longdescription>
+		Qari is a reader for PDF without a desktop behind it: search as you
+		type, a table of contents and mini pages, forms, notes and highlights,
+		a pen whose line is as wide as it is pressed, and slides with a view
+		for the speaker. Marks are saved as annotations other readers show.
+	</longdescription>
+</pkgmetadata>

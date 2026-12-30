@@ -1,0 +1,42 @@
+# autotools
+/aclocal.m4
+/autom4te.cache/
+/build-aux/
+/config.log
+/config.status
+/config.cache
+/configure
+/configure~
+Makefile
+Makefile.in
+.deps/
+.dirstamp
+
+# build products
+*.o
+*.a
+*.log
+*.trs
+/qari
+/qari-[0-9]*/
+*.tar.gz
+*.tar.xz
+
+# editors / tooling
+*~
+\#*\#
+.\#*
+*.swp
+.cache/
+.claude/
+compile_commands.json
+compile_flags.txt
+.gdb_history
+core
+core.[0-9]*
+perf.data*
+vgcore.*
+
+# what one leaves behind when trying it here
+/*.png
+/*.pdf
