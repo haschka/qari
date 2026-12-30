@@ -66,7 +66,7 @@ static struct { int page; float y; } *hist;
 static int nhist, hist_at;
 
 /* what is going on */
-enum { IDLE, INK, RUB, SHAPE, LASSOING, MOVE, PAN, SWIPE, PINCH, WORDS, PRESS, SIDE, FLING };
+enum { IDLE, INK, RUB, SHAPE, LASSOING, MOVE, PAN, SWIPE, PINCH, WORDS, PRESS, SIDE, BAR, FLING };
 static int doing, do_id;
 static Pt *pts;
 static int npts, ptcap;
@@ -163,6 +163,44 @@ clamp(void)
 	double mx = fmax(0, tw / 2 + gap() - cw / 2);
 	sx = fmax(-mx, fmin(sx, mx));
 	sy = th <= ch ? -(ch - th) / 2 : fmax(0, fmin(sy, th - ch));
+}
+
+/* the bars at the right of the pages and of the pane: `all` pixels seen
+ * through `h` of them, `at` scrolled. Drawn thin, but wide to the hand */
+typedef struct { double x, y, h, all, at, t, top; } Bar;
+static double bar_grab;
+static int bar_hot;                 /* BAR or SIDE under the pointer */
+
+static double bar_zone(void) { return round(3 * mm); }
+
+static Bar
+bar_of(int which)
+{
+	Bar b = { cx + cw, cy, ch, th, sy, 0, 0 };
+	if(which == SIDE) b = (Bar){ side_x + side_w - lw, cy + touch, ch - touch, ch - touch + side_max, side_y[side], 0, 0 };
+	b.t = b.all > b.h ? fmax(touch / 2, b.h * b.h / b.all) : 0;
+	b.top = b.t > 0 ? b.y + (b.h - b.t) * fmax(0, b.at) / (b.all - b.h) : 0;
+	return b;
+}
+
+static int                          /* BAR, SIDE or 0 */
+bar_at(double x, double y)
+{
+	Bar b = bar_of(BAR);
+	if(!doc.n) return 0;
+	if(b.t > 0 && x >= b.x - bar_zone() && x <= b.x && y >= b.y && y < b.y + b.h) return BAR;
+	if(!side) return 0;
+	b = bar_of(SIDE);
+	return b.t > 0 && x >= b.x - bar_zone() && x <= b.x + lw && y >= b.y && y < b.y + b.h ? SIDE : 0;
+}
+
+static void
+bar_draw(cairo_t *cr, int which)
+{
+	Bar b = bar_of(which);
+	int on = doing == which || bar_hot == which;
+	double w = on ? bar_zone() * 0.6 : 2 * lw;
+	if(b.t > 0) fill_rect(cr, b.x - w - lw, b.top, w, b.t, on ? &c_accent : &c_region);
 }
 
 /* a page in the window */
@@ -267,17 +305,33 @@ do_zoom(double n)
 }
 static void zoom_at(double x, double y, double f) { if(doc.n) rescale(x, y, do_zoom, pg[page_at(x, y)].k * f); }
 
+static void
+hist_keep(void)                     /* M-, comes back to here */
+{
+	hist = g_realloc(hist, (hist_at + 2) * sizeof *hist);
+	hist[hist_at].page = curp, hist[hist_at++].y = to_page(curp, cx + cw / 2, cy, 0).y;
+	nhist = hist_at;
+}
+
+/* the bar goes to where the pointer has it */
+static void
+bar_pull(int which, double y)
+{
+	Bar b = bar_of(which);
+	double to;
+	if(b.t <= 0 || b.h <= b.t) return;
+	to = (y - bar_grab - b.y) / (b.h - b.t) * (b.all - b.h);
+	if(which == BAR) scroll_by(0, to - sy);
+	else side_y[side] = fmax(0, fmin(to, side_max)), ui_redraw();
+}
+
 void
 go_page(int p, float y, int remember)
 {
 	if(!doc.n) return;
 	if(y == -2) { sx = keep_x, sy = keep_y; view_moved(); find_page_now(); return; }
 	p = p < 0 ? 0 : p >= doc.n ? doc.n - 1 : p;
-	if(remember) {
-		hist = g_realloc(hist, (hist_at + 2) * sizeof *hist);
-		hist[hist_at].page = curp, hist[hist_at++].y = to_page(curp, cx + cw / 2, cy, 0).y;
-		nhist = hist_at;
-	}
+	if(remember) hist_keep();
 	sy = pg[p].y - gap();
 	if(y >= 0 && !(rot & 3)) sy = pg[p].y + y * pg[p].k - (y > 0 ? 6 * mm : gap());
 	if(fit == FIT_PAGE && y < 0) sy = pg[p].y - floor((ch - pg[p].h) / 2);
@@ -1627,7 +1681,7 @@ draw_float(cairo_t *cr)
 	else if(tool_now() == LASSO && clip.n) { B(ic_paste, &c_accent, "yank"); }
 #undef B
 	if(!n) return;
-	x = cx + cw - n * touch - 2 * pad;
+	x = cx + cw - n * touch - fmax(2 * pad, bar_zone() + pad);
 	fill_rect(cr, x, y, n * touch, touch, &c_bg);
 	outline(cr, x, y, n * touch, touch, lw, &c_grid);
 	for(int i = 0; i < n; i++) button(cr, x + i * touch, y, touch, b[i].fn, b[i].c, 0, b[i].cmd);
@@ -1638,7 +1692,13 @@ draw_float(cairo_t *cr)
 /* two beside each other; a page of any shape in a cell of the same size */
 #define MINIS 2
 static double mini_w(void) { return floor((side_w - (MINIS + 1) * 4 * pad) / MINIS); }
-static double mini_h(void) { double r = rot & 1 ? doc.size[curp].w / doc.size[curp].h : doc.size[curp].h / doc.size[curp].w; return floor(mini_w() * fmax(0.4, fmin(r, 1.5))); }
+static double
+mini_h(void)                        /* that of the tallest, so that nothing moves while one reads */
+{
+	double r = 0.4;
+	for(int p = 0; p < doc.n; p++) r = fmax(r, rot & 1 ? doc.size[p].w / doc.size[p].h : doc.size[p].h / doc.size[p].w);
+	return floor(mini_w() * fmin(r, 1.5));
+}
 static double mini_row(void) { return mini_h() + bar_h + 3 * pad; }
 
 static void
@@ -1876,7 +1936,7 @@ draw_side(cairo_t *cr, double x, double y, double w, double h)
 		} else side_follow(h);
 	}
 	old_page = curp;
-	hit(x, y, w, h + touch, "none", NULL);
+	hit(x, y, w, touch, "none", NULL), hit(x, y0, w, h, "none", NULL);
 	cairo_save(cr);
 	cairo_rectangle(cr, x, y0, w, h);
 	cairo_clip(cr);
@@ -1889,10 +1949,7 @@ draw_side(cairo_t *cr, double x, double y, double w, double h)
 		side_y[side] = side_max;
 		fill_rect(cr, x, y0, w, h, &c_bg);
 	}
-	if(side_max > 0) {
-		double t = h * h / (h + side_max);
-		fill_rect(cr, x + w - 3 * lw, y0 + (h - t) * side_y[side] / side_max, 2 * lw, t, &c_region);
-	}
+	if(side_max > 0) bar_draw(cr, SIDE), hit(x + w - lw - bar_zone(), y0, bar_zone() + lw, h, "", NULL);
 	cairo_restore(cr);
 	fill_rect(cr, x, y, w, touch, &c_bg);
 	for(int i = 0; i < 4; i++) button(cr, x + i * touch, y, touch, tab[i].fn, side == i + 1 ? &c_accent : &c_dim, side == i + 1, side == i + 1 ? "none" : tab[i].cmd);
@@ -2111,10 +2168,7 @@ draw(cairo_t *cr, double w, double h)
 		}
 		if(ed.what) draw_editor(cr);
 		else draw_float(cr);
-		if(th > ch) {
-			double t = fmax(touch / 2, ch * ch / th);
-			fill_rect(cr, w - 3 * lw, cy + (ch - t) * sy / (th - ch), 2 * lw, t, &c_region);
-		}
+		bar_draw(cr, BAR);
 		cairo_restore(cr);
 	} else draw_start(cr);
 	if(style_open) draw_style(cr, cx + pad, cy + 2 * pad);
@@ -2128,6 +2182,7 @@ draw(cairo_t *cr, double w, double h)
 		snprintf(right, sizeof right, "%s%.0f%%", fit == FIT_WIDTH ? "width " : fit == FIT_PAGE ? "page " : "", 100 * pg[curp].k * PT / mm);
 	}
 	top_bar(cr, w, doc.path ? base(doc.path) : "no document", dirty(), state, right);
+	if(th > ch && doc.n) hit(w - bar_zone(), cy, bar_zone(), ch, "", NULL);     /* its upper end, too, is for the bar */
 	*right = 0;
 	if(find_any() && !find_typing()) { int n = find_total(&num, &whole); snprintf(right, sizeof right, "%d of %d%s found", num, n, whole ? "" : "+"); }
 	else if(doc.n && tool_now() != SELECT) {
@@ -2428,6 +2483,14 @@ side_scroll(double by)
 	ui_redraw();
 }
 
+static int
+on_slide(double x, double y, double dy)
+{
+	if(showing || !side || !doc.n || x < side_x || x >= side_x + side_w || y == cy || side_max <= 0) return 0;     /* at cy: the tabs */
+	side_scroll(dy);
+	return 1;
+}
+
 static void
 fingers(const Ptr *p)
 {
@@ -2496,6 +2559,25 @@ pointer(const Ptr *p)
 		if(p->x >= ed.box[0] && p->y >= ed.box[1] && p->x < ed.box[0] + ed.box[2] && p->y < ed.box[1] + ed.box[3]) { edit_click(&edit, p->x, p->y); ui_redraw(); return; }
 		editor_end(1);
 		if(t == TEXT || t == NOTE) return;
+	}
+	if(p->type == P_DOWN && !doing && (q = bar_at(p->x, p->y)) && (q == SIDE || (p->tool != T_TOUCH && !(pen && ptool != SELECT)))) {
+		Bar b = bar_of(q);
+		doing = q, do_id = p->id;
+		if(q == BAR) hist_keep();
+		/* beside it, it comes under the pointer */
+		bar_grab = p->y >= b.top && p->y < b.top + b.t ? p->y - b.top : b.t / 2;
+		bar_pull(q, p->y);
+		return;
+	}
+	if(doing == BAR || doing == SIDE) {
+		if(p->id != do_id) return;
+		if(p->type == P_MOVE) bar_pull(doing, p->y);
+		else if(p->type == P_UP || p->type == P_CANCEL) doing = IDLE, ui_redraw();
+		return;
+	}
+	if(p->type == P_HOVER && p->tool == T_MOUSE) {
+		if((q = bar_at(p->x, p->y)) != bar_hot) bar_hot = q, ui_redraw();
+		if(q) { if(hover[2]) ring(p->x, p->y, 0); ui_cursor(CUR_ARROW); return; }
 	}
 	if(p->type == P_WHEEL && side && doc.n && p->x >= side_x && p->x < side_x + side_w) { side_scroll(p->dy * 3 * touch); return; }
 	if(!doc.n) return;
@@ -2639,7 +2721,7 @@ finish(void)
 
 static Cmd all[G_N_ELEMENTS(cmds) + G_N_ELEMENTS(hidden)];
 static UiApp me = { .name = "qari", .title = "qari", .version = VERSION, .cmds = cmds, .keys = keys, .hints = hints, .icon = ic_qari, .draw = draw, .pointer = pointer,
-	.tick = tick, .wake = wake, .quit = finish, .may_quit = may_quit, .key = on_key, .drop = on_drop };
+	.tick = tick, .wake = wake, .quit = finish, .may_quit = may_quit, .key = on_key, .drop = on_drop, .slide = on_slide };
 
 static void
 settings(void)

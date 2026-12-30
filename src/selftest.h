@@ -285,6 +285,34 @@ selftest(void)
 			ui_press(out[i]); CHECK(!ui_helping() && mtool == SELECT);
 		}
 	}
+	/* the bars: pulled down and up, beside the pages and in the pane */
+	{
+		Ptr p = { .type = P_DOWN, .tool = T_MOUSE, .id = -1, .button = 1 };
+		Bar b;
+		int was = ink_changed;
+		side = S_PAGES, go_page(0, -1, 0), see(), ui_shot("/dev/null", 1000, 300);
+		for(int which = BAR; ; which = SIDE) {
+			double *at = which == BAR ? &sy : &side_y[S_PAGES], end = which == BAR ? th - ch : side_max;
+			b = bar_of(which);
+			CHECK(end > 0 && b.t > 0);
+			p.type = P_DOWN, p.x = b.x - 3, p.y = b.top + 2, ui_feed(&p); CHECK(doing == which);
+			p.type = P_MOVE, p.y = b.y + b.h + 50, ui_feed(&p); CHECK(fabs(*at - end) < 1);
+			p.y = b.y - 50, ui_feed(&p); CHECK(fabs(*at) < 1);
+			p.y = b.y + (b.h - b.t) / 2 + 2, ui_feed(&p); CHECK(*at > end * 0.2 && *at < end * 0.8);
+			p.type = P_UP, ui_feed(&p); CHECK(doing == IDLE);
+			if(which == SIDE) break;
+		}
+		side_y[S_PAGES] = 0, ui_shot("/dev/null", 1000, 300);
+		{       /* the pane by its rows; that is no click */
+			int c = curp;
+			p.type = P_DOWN, p.tool = T_TOUCH, p.id = 7, p.x = side_x + side_w / 3, p.y = cy + ch - 20, ui_feed(&p);
+			for(int i = 0; i < 10; i++) p.type = P_MOVE, p.y -= 10, ui_feed(&p);
+			p.type = P_UP, ui_feed(&p);
+			CHECK(side_y[S_PAGES] > 50 && curp == c);
+		}
+		CHECK(ink_changed == was);
+		side = S_NONE, see();
+	}
 	/* the panes, the slides, every turn */
 	for(int i = S_TOC; i <= S_FOUND; i++) side = i, see();
 	side = S_NONE;

@@ -59,6 +59,7 @@ typedef struct {
 	int  (*may_quit)(void);     /* 0: there is something to save first    */
 	int  (*key)(const char *k, const char *text);  /* before the key map; 1: taken */
 	void (*drop)(const char *path, int nth);      /* a file let go over the window */
+	int  (*slide)(double x, double y, double dy); /* a button pressed at x y is pulled; 1: it scrolls */
 } UiApp;
 
 int  ui_open(const UiApp *app, int whole);          /* 0 when there is no display */

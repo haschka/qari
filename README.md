@@ -11,6 +11,7 @@ every length from the font and `Xft.dpi`. Buttons are 9 mm wide, for fingers.
 
 * **The pane.** `TAB` opens it: the table of contents, which folds and follows the reading; mini pages to scroll
   through; all marks; and everything a search has found, with the words around it.
+  Both bars at the right can be pulled, and a list by its rows.
 * **Search.** `C-s` as in emacs, over the whole document. Lower case finds both cases; accents, ligatures and words
   hyphenated at the end of a line are no obstacle. `M-r` makes it a regular expression, `M-s o` lists all places.
 * **The pen.** Pressure makes the line wider, the other end rubs out, the side button moves the page. The pen writes

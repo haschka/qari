@@ -975,16 +975,16 @@ query_devices(void)
 }
 
 static double help_from, help_grab;
-static int help_drag;
+static int help_drag, slid;
 
 void
 ui_feed(const Ptr *p)
 {
 	const Hit *k = NULL;
 	if(p->type == P_DOWN) ui_by = p->tool;
-	if(p->type == P_DOWN && p->button == 1 && !press_on && (k = hit_at(p->x, p->y))) {
+	if(p->type == P_DOWN && p->button == 1 && !press_on && (k = hit_at(p->x, p->y)) && *k->cmd) {     /* no command: it is for the program */
 		pressed = *k, press_on = 1, press_id = p->id;
-		help_drag = 0, help_from = p->y, help_grab = help_y;
+		help_drag = slid = 0, help_from = p->y, help_grab = help_y;
 		ui_redraw();
 		return;
 	}
@@ -993,10 +993,13 @@ ui_feed(const Ptr *p)
 		if(help_on && fabs(p->y - help_from) > 2 * mm) help_drag = 1;
 		if(help_drag && p->type == P_MOVE)
 			help_y = fmax(0, fmin(help_grab + help_from - p->y, help_total - win_h + 2 * bar_h)), ui_redraw();
+		/* a list is pulled by its rows, with a finger or the mouse */
+		if(p->type == P_MOVE && !help_on && app->slide && (slid || fabs(p->y - help_from) > 2 * mm) && app->slide(pressed.x, pressed.y, help_from - p->y))
+			slid = 1, help_from = p->y, ui_redraw();
 		if(p->type == P_MOVE) return;
 		press_on = 0;
 		ui_redraw();
-		if(p->type == P_UP && in && !help_drag) {
+		if(p->type == P_UP && in && !help_drag && !slid) {
 			char line[PATH_MAX + 48];
 			if(!strcmp(pressed.cmd, "help-run")) { help_on = 0; snprintf(line, sizeof line, "%s", pressed.arg); }
 			else snprintf(line, sizeof line, "%s%s%s", pressed.cmd, *pressed.arg ? " " : "", pressed.arg);
