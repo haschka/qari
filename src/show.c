@@ -7,6 +7,9 @@
  * slide fills it, and p shows what the speaker would see. Pages twice as wide
  * as a slide are taken for those of beamer with the notes on the right half.
  *
+ * Or there is no speaker: the window itself goes to a screen and fills it with
+ * the slide, and the other screens are left as they are, for a video call say.
+ *
  * MIT License.
  */
 #include "app.h"
@@ -20,6 +23,9 @@ int showing;
 static UiMon mons[16];
 static int nmon, own, proj = -1;        /* the monitors of the window and of the slides */
 static int cur, black, notes, view, was_full;
+static int plain;                       /* no speaker, whatever screens there are */
+static int away;                        /* the window was taken from its place, */
+static UiMon home, place0;              /* on this monitor, and there */
 static int seen = -1;                   /* what the projector has: it changes when the next is painted */
 static double t0, length;               /* seconds; length 0: none */
 static struct { int on; double x, y; } dot;       /* parts of the slide */
@@ -114,17 +120,48 @@ screens(void)
 	ui_screen(proj >= 0 ? &mons[proj] : NULL, project, on_press);
 }
 
-void
-show_start(int page)
+static void
+begin(int page)
 {
 	double w = doc.size[page].w, h = doc.size[page].h;
-	if(!doc.n) return;
+	plain = away = 0;
 	showing = 1, cur = page, black = view = 0, proj = -1, seen = -1, dot.on = 0, *clock_seen = 0;
 	notes = !(rot & 1) && w / h > 2.4;
 	t0 = now_s();
 	was_full = ui_is_fullscreen();
+	nmon = ui_monitors(mons, 16);
+	home = mons[ui_monitor()];
+	ui_where(&place0);
+}
+
+void
+show_start(int page)
+{
+	if(!doc.n) return;
+	begin(page);
 	screens();
 	ui_fullscreen(1);
+	refresh();
+}
+
+/* also while there is a speaker, who leaves then; the clock goes on */
+void
+show_only(int page, const UiMon *m)
+{
+	if(!doc.n) return;
+	if(!showing) begin(page);
+	away = 1;
+	plain = 1, view = 0, proj = -1, seen = -1;
+	ui_screen(NULL, NULL, NULL);
+	ui_move_to(m);
+	ui_fullscreen(1);
+	refresh();
+}
+
+void
+show_go(int page)
+{
+	cur = page, black = dot.on = 0;
 	refresh();
 }
 
@@ -135,7 +172,9 @@ show_stop(void)
 	if(!showing) return;
 	showing = 0, dot.on = 0;
 	ui_screen(NULL, NULL, NULL);
+	if(away && was_full) ui_move_to(&home);
 	ui_fullscreen(was_full);
+	if(away && !was_full) ui_place(&place0);
 	ui_msg(&c_dim, "the show took %02d:%02d", e / 60, e % 60);
 	go_page(cur, -1, 0);
 	ui_redraw();
@@ -162,6 +201,11 @@ static void
 switch_screens(void)
 {
 	int o = own;
+	if(plain) {
+		nmon = ui_monitors(mons, 16);
+		if(nmon > 1) show_only(cur, &mons[(ui_monitor() + 1) % nmon]);
+		return;
+	}
 	if(proj < 0) { ui_msg(&c_dim, "there is one screen"); return; }
 	if(nmon == 2) {
 		ui_move_to(&mons[proj]);
@@ -215,6 +259,7 @@ show_draw(cairo_t *cr, double w, double h)
 	if(alone()) {
 		all[0] = all[1] = 0, all[2] = w, all[3] = h;
 		project(cr, w, h);
+		if(ui_asking()) bottom_bar(cr, h - bar_h, w, NULL, NULL);      /* nobody types blindly */
 		return;
 	}
 	h -= bar_h;

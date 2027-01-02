@@ -1250,7 +1250,7 @@ accept_goto(const char *t)
 	if(*e || n < 1 || n > doc.n) { ui_msg(&c_err, "there is no page %s among the %d", t, doc.n); return; }
 	go_page((int)n - 1, -1, 1);
 out:
-	if(showing) { int p = curp; show_stop(); show_start(p); }
+	if(showing) show_go(curp);
 }
 static void cmd_goto(int arg) { (void)arg; ui_ask("page", "", NULL, accept_goto); }
 
@@ -1317,6 +1317,50 @@ accept_occur(const char *t)
 static void cmd_occur(int arg) { (void)arg; if(find_any()) { cmd_pane(S_FOUND); return; } ui_ask("list all", "", NULL, accept_occur); }
 
 static void cmd_show(int arg) { (void)arg; if(!doc.n) return; if(ed.what) editor_end(1); unselect(), ts.on = 0; if(showing) show_stop(); else show_start(curp); }
+
+/* the screens, first the one that is taken when none is named: another than that of the window */
+static int
+screens_for_slides(UiMon *m, int max)
+{
+	int n = ui_monitors(m, max), own = ui_monitor();
+	if(n > 1 && !own) { UiMon t = m[0]; memmove(m, m + 1, (n - 1) * sizeof *m), m[n - 1] = t; }
+	return n;
+}
+
+static void
+complete_screen(const char *t, void (*add)(const char *, const char *))
+{
+	UiMon m[16];
+	int n = screens_for_slides(m, 16);
+	for(int i = 0; i < n; i++) {
+		char s[64];
+		snprintf(s, sizeof s, "%dx%d%s", m[i].w, m[i].h, i ? "" : ", or just RET");
+		if(strcasestr(m[i].name, t)) add(m[i].name, s);
+	}
+}
+
+static void
+accept_screen(const char *t)
+{
+	UiMon m[16];
+	int n = screens_for_slides(m, 16), at = *t ? -1 : 0;
+	if(!doc.n || !n) return;
+	for(int i = 0; i < n && at < 0; i++) if(!strcasecmp(m[i].name, t)) at = i;
+	if(at < 0) { ui_msg(&c_err, "there is no screen %s", t); return; }
+	if(ed.what) editor_end(1);
+	unselect(), ts.on = 0;
+	show_only(curp, &m[at]);
+}
+
+static void
+cmd_show_on(int arg)
+{
+	UiMon m[16];
+	(void)arg;
+	if(!doc.n) return;
+	if(screens_for_slides(m, 16) > 1) ui_ask("slides on", "", complete_screen, accept_screen);
+	else accept_screen("");
+}
 static void accept_length(const char *t) { char *e; double m = g_ascii_strtod(t, &e); if(*e == ':') m += atoi(e + 1) / 60.0; show_length(m); }
 static void cmd_length(int arg) { (void)arg; ui_ask("minutes of the talk", "", NULL, accept_length); }
 
@@ -1417,6 +1461,7 @@ static const Cmd cmds[] = {
 	{ "two-pages", cmd_dual, 0, "one page, two, or two after a cover" },
 	{ "paper-black", cmd_dark, 0, "black paper with the hues kept, or white again" },
 	{ "present", cmd_show, 0, "the pages as slides, with a clock for the speaker" },
+	{ "present-on-screen", cmd_show_on, 0, "only the slides, on a screen of your choice; the others stay free" },
 	{ "set-talk-length", cmd_length, 0, "minutes, or m:s, that the speaker sees run down" },
 	{ "tool-read", cmd_tool, SELECT, "select words, follow links, fill in forms, move notes" },
 	{ "tool-pen", cmd_tool, PEN, "write; the line is as wide as the pen is pressed" },
@@ -1484,7 +1529,7 @@ static const Key keys[] = {
 	{ "M-,", "history-back" }, { "C-c <left>", "history-back" }, { "C-M-,", "history-forward" }, { "C-c <right>", "history-forward" },
 	{ "w", "fit-width" }, { "0", "fit-page" }, { "C-l", "fit-toggle" }, { "+", "zoom-in" }, { "=", "zoom-in" }, { "-", "zoom-out" }, { "1", "zoom-actual" },
 	{ "C-c r", "rotate" }, { "C-c l", "set-talk-length" }, { "C-c L", "rotate-left" }, { "C-c d", "two-pages" }, { "C-c b", "paper-black" },
-	{ "<f5>", "present" }, { "C-c C-p", "present" },
+	{ "<f5>", "present" }, { "C-c C-p", "present" }, { "C-c p", "present-on-screen" },
 	{ "v", "tool-read" }, { "p", "tool-pen" }, { "m", "tool-marker" }, { "e", "tool-rubber" }, { "l", "tool-line" }, { "r", "tool-rectangle" }, { "i", "tool-ellipse" },
 	{ "t", "tool-text" }, { "a", "tool-note" }, { "s", "tool-lasso" }, { "c", "style" }, { "]", "wider" }, { "[", "narrower" },
 	{ "h", "highlight" }, { "u", "underline" }, { "k", "strike-out" }, { "RET", "annotate" },
@@ -1504,6 +1549,7 @@ static const char *const hints[] = {
 	"mouse: drag selects words, twice a word, three times a line - the middle button moves the page - C-wheel zooms",
 	"search: lower case finds both cases, an accent or a hyphen at the end of a line does not matter; M-r makes it a regular expression",
 	"slides: <f5>; b black, r clock, m the other screen, hold the button for a red dot, ESC leaves",
+	"slides without the speaker's view: C-c p; the other screens stay free, for a video call say",
 	NULL
 };
 
@@ -2757,6 +2803,7 @@ usage(FILE *f)
 	      "  -p, --page N        begin at a page, by its number or name\n"
 	      "  -s, --search WORDS  begin where they are found\n"
 	      "  -P, --present       begin with the slides\n"
+	      "      --present-on SCREEN  only the slides, on that screen, as xrandr names it\n"
 	      "  -f, --fullscreen    begin on the whole screen\n"
 	      "  -e, --eval COMMAND  run a command as M-x does; may be repeated\n"
 	      "  -b, --batch         no window: run the commands and leave\n"
@@ -2770,9 +2817,9 @@ main(int argc, char **argv)
 {
 	static const struct option lo[] = {
 		{ "page", 1, 0, 'p' }, { "search", 1, 0, 's' }, { "present", 0, 0, 'P' }, { "fullscreen", 0, 0, 'f' }, { "eval", 1, 0, 'e' }, { "batch", 0, 0, 'b' },
-		{ "shot", 1, 0, 1 }, { "size", 1, 0, 2 }, { "dpi", 1, 0, 3 }, { "selftest", 0, 0, 4 }, { "version", 0, 0, 'V' }, { "help", 0, 0, 'h' }, { 0 }
+		{ "shot", 1, 0, 1 }, { "size", 1, 0, 2 }, { "dpi", 1, 0, 3 }, { "selftest", 0, 0, 4 }, { "present-on", 1, 0, 5 }, { "version", 0, 0, 'V' }, { "help", 0, 0, 'h' }, { 0 }
 	};
-	const char *page = NULL, *words = NULL, *shot = NULL, *ev[64];
+	const char *page = NULL, *words = NULL, *shot = NULL, *slides = NULL, *ev[64];
 	int c, nev = 0, present = 0, whole = 0, batch = 0, w = 1920, h = 1200, bad = 0;
 	double res = 192;
 	while((c = getopt_long(argc, argv, "p:s:Pfe:bVh", lo, NULL)) != -1) switch(c) {
@@ -2786,6 +2833,7 @@ main(int argc, char **argv)
 		case 2: if(sscanf(optarg, "%dx%d", &w, &h) != 2 || w < 100 || h < 100 || w > 20000 || h > 20000) { usage(stderr); return 2; } break;
 		case 3: res = atof(optarg); if(res < 30 || res > 1200) { usage(stderr); return 2; } break;
 		case 4: return selftest();
+		case 5: slides = optarg; break;
 		case 'V': puts("qari " VERSION); return 0;
 		case 'h': usage(stdout); return 0;
 		default: usage(stderr); return 2;
@@ -2802,7 +2850,9 @@ main(int argc, char **argv)
 	if(batch) settle(NULL, w, h);
 	if(page) accept_goto(page);
 	if(words) keep_x = sx, keep_y = sy, find_for(words, 0);
-	if(present) cmd_show(0);
+	if(slides || present) ui_settled();     /* which screen it is on is known only then */
+	if(slides) accept_screen(slides);
+	else if(present) cmd_show(0);
 	for(int i = 0; i < nev; i++) {
 		if(!ui_command(ev[i])) fprintf(stderr, "qari: %s: no such command\n", ev[i]), bad = 1;
 		if(batch) settle(NULL, w, h);

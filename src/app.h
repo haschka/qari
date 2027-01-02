@@ -44,6 +44,8 @@ void find_for(const char *s, int regexp);              /* without typing     */
 /* show.c: slides */
 extern int showing;
 void show_start(int page);
+void show_only(int page, const UiMon *m);              /* no speaker: the window has the slides, on m */
+void show_go(int page);
 void show_stop(void);
 void show_draw(cairo_t *cr, double w, double h);
 void show_plan(void);

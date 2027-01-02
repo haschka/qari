@@ -100,6 +100,9 @@ int  ui_monitor(void);                              /* which one the window is o
 void ui_screen(const UiMon *m, void (*draw)(cairo_t *cr, double w, double h), void (*press)(int button)); /* NULL closes it */
 void ui_screen_redraw(void);
 void ui_move_to(const UiMon *m);
+void ui_settled(void);                              /* wait until the window has its place, a second at most */
+void ui_where(UiMon *m);                            /* the window with its frame, for ui_place() */
+void ui_place(const UiMon *m);
 void ui_fullscreen(int on);
 int  ui_is_fullscreen(void);
 void ui_awake(void);                                /* no screen saver now        */

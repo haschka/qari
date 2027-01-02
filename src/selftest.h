@@ -326,6 +326,13 @@ selftest(void)
 	CHECK(showing), on_key("SPC", ""), see(), CHECK(curp == 1);
 	{ int c = ink[1].n; drag(T_PEN, 300, 300, 340, 320, 1, 1); CHECK(ink[1].n == c + 1 && curp == 1); }
 	on_key("p", ""), see(), on_key("RET", ""), see(), CHECK(curp == 2), on_key("ESC", ""), CHECK(!showing);
+	/* only the slides; a page that is gone to does not end them */
+	go_page(0, -1, 0), ui_command("present-on-screen"), see(), CHECK(showing && !ui_asking());
+	on_key("SPC", ""), see(), CHECK(curp == 1), on_key("m", ""), see(), CHECK(showing);
+	on_key("<left>", ""), see(), CHECK(curp == 0), on_key("<right>", ""), see(), CHECK(curp == 1);
+	ui_command("goto-page 1"), see(), CHECK(showing && curp == 0), on_key("SPC", ""), see(), CHECK(curp == 1);
+	on_key("ESC", ""), CHECK(!showing);
+	accept_screen("nowhere"), CHECK(!showing);
 	ui_command("toggle-tools"), see(), ui_command("paper-black"), see();
 
 	for(const Key *q = keys; q->seq; q++) {     /* every key has its command, and only one */

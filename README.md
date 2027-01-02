@@ -22,6 +22,8 @@ every length from the font and `Xft.dpi`. Buttons are 9 mm wide, for fingers.
 * **Forms.** Click a field and type, `TAB` goes to the next one.
 * **Slides.** `<f5>`. With two screens the pages are on the one, and the clock, the next slide and the notes of beamer
   (`show notes on second screen=right`) on the other.
+  `C-c p` shows only the slides, on a screen of your choice, and leaves the others free, for a video call say,
+  in which that screen is shared. `m` takes them to the next screen, `ESC` brings the window back.
 * **LaTeX.** A document that is written again is read again, at the same place.
 * **Black paper.** `C-c b` turns the light about and keeps the hues.
 
@@ -31,6 +33,7 @@ every length from the font and `Xft.dpi`. Buttons are 9 mm wide, for fingers.
     qari -p 12 paper.pdf
     qari -s "Lemma 3" paper.pdf
     qari -P talk.pdf            # begin with the slides
+    qari --present-on HDMI-1 talk.pdf   # only the slides, on that screen; xrandr lists them
     qari                        # what was read before
 
 `F1` lists all commands with their keys, `C-h k` says what a key does.

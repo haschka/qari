@@ -53,11 +53,11 @@ double line_h = 13, char_w = 7, pad = 3, row_h = 16, bar_h = 19, lw = 1, touch =
 static const UiApp *app;
 static Display *dpy;
 static Window win;
-static Atom wm_delete, wm_protocols, net_state, net_full, a_clip, a_utf8, a_targets, a_paste;
+static Atom wm_delete, wm_protocols, net_state, net_full, net_maxv, net_maxh, net_frame, a_clip, a_utf8, a_targets, a_paste;
 static XIM xim;
 static XIC xic;
 static XrmDatabase xrdb;
-static int xi_op, focused, running, fullscreen;
+static int xi_op, focused, running, fullscreen, maximized;
 static int win_w = 1200, win_h = 800;
 static double dpi = 96, scale = 1;       /* C-x C-= and C-x C-- */
 static int wake_fd[2] = { -1, -1 };
@@ -646,29 +646,36 @@ static void
 read_state(void)
 {
 	Atom t;
-	int f, on = 0;
+	int f, on = 0, large = 0;
 	unsigned long n = 0, left;
 	unsigned char *d = NULL;
 	if(XGetWindowProperty(dpy, win, net_state, 0, 64, False, XA_ATOM, &t, &f, &n, &left, &d) == Success && d)
-		for(unsigned long i = 0; f == 32 && i < n; i++) on |= ((Atom *)d)[i] == net_full;
+		for(unsigned long i = 0; f == 32 && i < n; i++) on |= ((Atom *)d)[i] == net_full, large |= ((Atom *)d)[i] == net_maxv || ((Atom *)d)[i] == net_maxh;
 	if(d) XFree(d);
+	maximized = large;
 	if(on != fullscreen) fullscreen = on, ui_redraw();
 }
 
 static void
-set_fullscreen(int on)
+ask_state(int on, Atom a, Atom b)
 {
 	XEvent e = { 0 };
-	fullscreen = on;
-	if(!dpy) return;
 	e.xclient.type = ClientMessage;
 	e.xclient.window = win;
 	e.xclient.message_type = net_state;
 	e.xclient.format = 32;
 	e.xclient.data.l[0] = on;
-	e.xclient.data.l[1] = (long)net_full;
+	e.xclient.data.l[1] = (long)a;
+	e.xclient.data.l[2] = (long)b;
 	e.xclient.data.l[3] = 1;
 	XSendEvent(dpy, DefaultRootWindow(dpy), False, SubstructureNotifyMask | SubstructureRedirectMask, &e);
+}
+
+static void
+set_fullscreen(int on)
+{
+	fullscreen = on;
+	if(dpy) ask_state(on, net_full, None);
 }
 
 int
@@ -1309,9 +1316,45 @@ ui_move_to(const UiMon *m)
 	int was = fullscreen;
 	if(!dpy) return;
 	if(was) set_fullscreen(0), XSync(dpy, False);
+	else if(maximized) ask_state(0, net_maxv, net_maxh);    /* many do not move what is */
 	XMoveResizeWindow(dpy, win, m->x + m->w / 10, m->y + m->h / 10, m->w * 4 / 5, m->h * 4 / 5);
 	XSync(dpy, False);
 	if(was) set_fullscreen(1);
+}
+
+void
+ui_settled(void)
+{
+	XEvent e;
+	if(!dpy) return;
+	XFlush(dpy);
+	for(int i = 0; i < 100 && !XCheckTypedWindowEvent(dpy, win, MapNotify, &e); i++) poll(NULL, 0, 10);
+}
+
+void
+ui_where(UiMon *m)
+{
+	Atom t;
+	int f;
+	unsigned long n = 0, left;
+	unsigned char *d = NULL;
+	Window c;
+	memset(m, 0, sizeof *m);
+	m->w = win_w, m->h = win_h;
+	if(!dpy) return;
+	XTranslateCoordinates(dpy, win, DefaultRootWindow(dpy), 0, 0, &m->x, &m->y, &c);
+	/* a window is put somewhere by the corner of its frame: left, right, top, bottom */
+	if(XGetWindowProperty(dpy, win, net_frame, 0, 4, False, XA_CARDINAL, &t, &f, &n, &left, &d) == Success && d && f == 32 && n == 4)
+		m->x -= (int)((long *)d)[0], m->y -= (int)((long *)d)[2];
+	if(d) XFree(d);
+}
+
+void
+ui_place(const UiMon *m)
+{
+	if(!dpy) return;
+	ask_state(0, net_maxv, net_maxh);       /* fvwm leaves it so after the whole screen */
+	XMoveResizeWindow(dpy, win, m->x, m->y, m->w, m->h);
 }
 
 void
@@ -1481,6 +1524,8 @@ ui_open(const UiApp *a, int whole)
 	wm_delete = XInternAtom(dpy, "WM_DELETE_WINDOW", False);
 	net_state = XInternAtom(dpy, "_NET_WM_STATE", False);
 	net_full = XInternAtom(dpy, "_NET_WM_STATE_FULLSCREEN", False);
+	net_maxv = XInternAtom(dpy, "_NET_WM_STATE_MAXIMIZED_VERT", False), net_maxh = XInternAtom(dpy, "_NET_WM_STATE_MAXIMIZED_HORZ", False);
+	net_frame = XInternAtom(dpy, "_NET_FRAME_EXTENTS", False);
 	a_clip = XInternAtom(dpy, "CLIPBOARD", False), a_utf8 = XInternAtom(dpy, "UTF8_STRING", False);
 	a_targets = XInternAtom(dpy, "TARGETS", False), a_paste = XInternAtom(dpy, "QARI_PASTE", False);
 	XSetWMProtocols(dpy, win, &wm_delete, 1);
